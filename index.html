@@ -1,0 +1,1330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>E-SignSpeak — Sign Language Translation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Syne:wght@400;600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet"/>
+<style>
+/* ── VARIABLES ─────────────────────────────────────────────────── */
+:root {
+  --bg:        #0a0c10;
+  --surface:   #111318;
+  --card:      #161b23;
+  --border:    #1e2530;
+  --accent:    #00d4aa;
+  --accent2:   #7c5cfc;
+  --accent3:   #ff6b6b;
+  --amber:     #f5a623;
+  --text:      #e8edf5;
+  --muted:     #6b7a8f;
+  --radius:    16px;
+  --shadow:    0 8px 40px rgba(0,0,0,0.5);
+}
+
+/* ── RESET ─────────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'DM Sans', sans-serif;
+  font-size: 15px;
+  line-height: 1.6;
+  overflow-x: hidden;
+}
+
+/* ── NOISE TEXTURE OVERLAY ─────────────────────────────────────── */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ── GLOW BLOBS ────────────────────────────────────────────────── */
+.blob {
+  position: fixed;
+  border-radius: 50%;
+  filter: blur(120px);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.12;
+  animation: drift 20s ease-in-out infinite alternate;
+}
+.blob-1 { width: 600px; height: 600px; background: var(--accent); top: -200px; left: -200px; animation-delay: 0s; }
+.blob-2 { width: 500px; height: 500px; background: var(--accent2); bottom: -150px; right: -150px; animation-delay: -8s; }
+.blob-3 { width: 300px; height: 300px; background: var(--accent3); top: 40%; left: 50%; animation-delay: -4s; }
+
+@keyframes drift {
+  from { transform: translate(0, 0) scale(1); }
+  to   { transform: translate(30px, 20px) scale(1.05); }
+}
+
+/* ── LAYOUT ────────────────────────────────────────────────────── */
+.container { max-width: 1100px; margin: 0 auto; padding: 0 24px; position: relative; z-index: 1; }
+
+/* ── NAV ───────────────────────────────────────────────────────── */
+nav {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  backdrop-filter: blur(20px);
+  background: rgba(10, 12, 16, 0.8);
+  border-bottom: 1px solid var(--border);
+  padding: 16px 0;
+}
+.nav-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+.logo {
+  font-family: 'Syne', sans-serif;
+  font-weight: 800;
+  font-size: 1.4rem;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+.logo span { color: var(--accent); }
+.nav-badge {
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  color: #000;
+  font-size: 11px;
+  font-weight: 700;
+  font-family: 'Space Mono', monospace;
+  padding: 4px 10px;
+  border-radius: 100px;
+  letter-spacing: 0.05em;
+}
+.status-dot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+  font-family: 'Space Mono', monospace;
+}
+.status-dot::before {
+  content: '';
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: #888;
+  transition: background 0.3s;
+}
+.status-dot.online::before { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+.status-dot.offline::before { background: var(--accent3); }
+
+/* ── HERO ──────────────────────────────────────────────────────── */
+.hero {
+  padding: 80px 0 60px;
+  text-align: center;
+}
+.hero-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: 'Space Mono', monospace;
+  font-size: 11px;
+  color: var(--accent);
+  border: 1px solid rgba(0, 212, 170, 0.3);
+  padding: 6px 14px;
+  border-radius: 100px;
+  margin-bottom: 28px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.hero-tag::before {
+  content: '';
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: pulse 2s infinite;
+}
+@keyframes pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%       { opacity: 0.5; transform: scale(1.5); }
+}
+h1 {
+  font-family: 'Syne', sans-serif;
+  font-weight: 800;
+  font-size: clamp(2.4rem, 6vw, 4rem);
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  margin-bottom: 20px;
+}
+h1 .hl { 
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.hero-sub {
+  color: var(--muted);
+  font-size: 1.05rem;
+  max-width: 560px;
+  margin: 0 auto 40px;
+  line-height: 1.7;
+}
+
+/* ── STAT PILLS ────────────────────────────────────────────────── */
+.stats {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 60px;
+}
+.stat-pill {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 100px;
+  padding: 8px 18px;
+  font-family: 'Space Mono', monospace;
+  font-size: 12px;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.stat-pill .num { color: var(--accent); font-weight: 700; }
+.stat-pill.p2 .num { color: var(--accent2); }
+.stat-pill.p3 .num { color: var(--amber); }
+
+/* ── MAIN CARD ─────────────────────────────────────────────────── */
+.main-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  box-shadow: var(--shadow);
+  margin-bottom: 40px;
+}
+
+/* ── UPLOAD ZONE ───────────────────────────────────────────────── */
+.upload-zone {
+  padding: 48px;
+  border-bottom: 1px solid var(--border);
+  transition: background 0.2s;
+}
+.drop-area {
+  border: 2px dashed var(--border);
+  border-radius: 12px;
+  padding: 52px 32px;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  position: relative;
+  overflow: hidden;
+}
+.drop-area::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 0%, rgba(0,212,170,0.06) 0%, transparent 70%);
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.drop-area:hover, .drop-area.drag-over {
+  border-color: var(--accent);
+  background: rgba(0,212,170,0.04);
+}
+.drop-area:hover::before, .drop-area.drag-over::before { opacity: 1; }
+.drop-icon {
+  width: 72px; height: 72px;
+  margin: 0 auto 20px;
+  position: relative;
+}
+.drop-icon svg { width: 100%; height: 100%; }
+.drop-title {
+  font-family: 'Syne', sans-serif;
+  font-weight: 700;
+  font-size: 1.2rem;
+  margin-bottom: 8px;
+}
+.drop-sub { color: var(--muted); font-size: 13px; }
+.drop-sub span {
+  color: var(--accent);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.file-types {
+  margin-top: 16px;
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.file-tag {
+  font-family: 'Space Mono', monospace;
+  font-size: 10px;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  padding: 3px 8px;
+  border-radius: 4px;
+}
+#fileInput { display: none; }
+
+/* ── VIDEO PREVIEW ─────────────────────────────────────────────── */
+#previewSection {
+  display: none;
+  padding: 32px 48px 0;
+}
+.preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+.preview-label {
+  font-family: 'Space Mono', monospace;
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+.btn-clear {
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+  font-family: 'Space Mono', monospace;
+  padding: 6px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.btn-clear:hover { border-color: var(--accent3); color: var(--accent3); }
+#videoPreview {
+  width: 100%;
+  max-height: 300px;
+  border-radius: 10px;
+  background: #000;
+  display: block;
+}
+
+/* ── SUBMIT AREA ───────────────────────────────────────────────── */
+.submit-area {
+  padding: 32px 48px 40px;
+}
+.file-info {
+  display: none;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: rgba(0,212,170,0.06);
+  border: 1px solid rgba(0,212,170,0.2);
+  border-radius: 10px;
+  margin-bottom: 16px;
+  font-size: 13px;
+}
+.file-info svg { color: var(--accent); flex-shrink: 0; }
+.file-name { font-weight: 500; flex: 1; }
+.file-size { color: var(--muted); font-family: 'Space Mono', monospace; font-size: 11px; }
+.btn-submit {
+  width: 100%;
+  padding: 16px 32px;
+  background: linear-gradient(135deg, var(--accent), #00b894);
+  color: #000;
+  font-family: 'Syne', sans-serif;
+  font-weight: 700;
+  font-size: 1rem;
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  letter-spacing: 0.01em;
+  position: relative;
+  overflow: hidden;
+}
+.btn-submit::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, transparent, rgba(255,255,255,0.15));
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.btn-submit:hover:not(:disabled)::before { opacity: 1; }
+.btn-submit:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 12px 30px rgba(0,212,170,0.35); }
+.btn-submit:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
+.btn-submit svg { transition: transform 0.3s; }
+.btn-submit:hover:not(:disabled) svg { transform: translateX(4px); }
+
+/* ── PROGRESS ──────────────────────────────────────────────────── */
+#progressSection {
+  display: none;
+  padding: 40px 48px;
+  border-top: 1px solid var(--border);
+}
+.progress-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.step {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 18px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  transition: all 0.4s;
+}
+.step.active {
+  border-color: var(--accent);
+  background: rgba(0,212,170,0.06);
+}
+.step.done {
+  border-color: rgba(0,212,170,0.3);
+  background: rgba(0,212,170,0.04);
+}
+.step.error { border-color: rgba(255,107,107,0.4); background: rgba(255,107,107,0.05); }
+.step-icon {
+  width: 36px; height: 36px;
+  border-radius: 50%;
+  background: var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  flex-shrink: 0;
+  transition: all 0.4s;
+}
+.step.active .step-icon { background: var(--accent); animation: spin 1.2s linear infinite; }
+.step.done .step-icon { background: var(--accent); animation: none; }
+.step.error .step-icon { background: var(--accent3); animation: none; }
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+.step-text { font-size: 14px; font-weight: 500; }
+.step-desc { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+/* ── RESULTS ───────────────────────────────────────────────────── */
+#resultsSection {
+  display: none;
+  padding: 0;
+}
+
+/* ── SENTENCE OUTPUT ───────────────────────────────────────────── */
+.sentence-block {
+  padding: 40px 48px;
+  border-top: 1px solid var(--border);
+  background: linear-gradient(135deg, rgba(0,212,170,0.04), rgba(124,92,252,0.04));
+}
+.sentence-label {
+  font-family: 'Space Mono', monospace;
+  font-size: 11px;
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sentence-label::before {
+  content: '';
+  width: 20px; height: 2px;
+  background: var(--accent);
+}
+.sentence-text {
+  font-family: 'Syne', sans-serif;
+  font-weight: 600;
+  font-size: clamp(1.4rem, 3vw, 2rem);
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  margin-bottom: 24px;
+  min-height: 60px;
+}
+.sentence-text .cursor {
+  display: inline-block;
+  width: 3px;
+  height: 1em;
+  background: var(--accent);
+  margin-left: 4px;
+  vertical-align: middle;
+  animation: blink 1s step-end infinite;
+}
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0; }
+}
+
+/* ── TTS PLAYER ────────────────────────────────────────────────── */
+.tts-player {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px 20px;
+  margin-bottom: 0;
+}
+.btn-play {
+  width: 48px; height: 48px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: all 0.2s;
+  color: #000;
+}
+.btn-play:hover { transform: scale(1.08); box-shadow: 0 0 20px rgba(0,212,170,0.4); }
+.btn-play:disabled { opacity: 0.4; cursor: not-allowed; }
+.audio-info { flex: 1; }
+.audio-title { font-weight: 500; font-size: 13px; margin-bottom: 3px; }
+.audio-sub { color: var(--muted); font-size: 11px; font-family: 'Space Mono', monospace; }
+.waveform {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 32px;
+}
+.wave-bar {
+  width: 3px;
+  background: var(--accent);
+  border-radius: 2px;
+  opacity: 0.4;
+  transition: height 0.1s;
+}
+.waveform.playing .wave-bar {
+  animation: wave 1s ease-in-out infinite;
+  opacity: 0.8;
+}
+.wave-bar:nth-child(1)  { animation-delay: 0.0s; }
+.wave-bar:nth-child(2)  { animation-delay: 0.1s; }
+.wave-bar:nth-child(3)  { animation-delay: 0.2s; }
+.wave-bar:nth-child(4)  { animation-delay: 0.3s; }
+.wave-bar:nth-child(5)  { animation-delay: 0.4s; }
+.wave-bar:nth-child(6)  { animation-delay: 0.5s; }
+.wave-bar:nth-child(7)  { animation-delay: 0.4s; }
+.wave-bar:nth-child(8)  { animation-delay: 0.3s; }
+.wave-bar:nth-child(9)  { animation-delay: 0.2s; }
+.wave-bar:nth-child(10) { animation-delay: 0.1s; }
+@keyframes wave {
+  0%, 100% { height: 8px; }
+  50%       { height: 28px; }
+}
+
+/* ── DETAILS GRID ──────────────────────────────────────────────── */
+.details-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+  border-top: 1px solid var(--border);
+}
+@media (max-width: 640px) { .details-grid { grid-template-columns: 1fr; } }
+
+.detail-panel {
+  padding: 32px 40px;
+  border-right: 1px solid var(--border);
+}
+.detail-panel:last-child { border-right: none; }
+.panel-label {
+  font-family: 'Space Mono', monospace;
+  font-size: 10px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  margin-bottom: 20px;
+}
+/* ISL prediction display */
+.isl-word {
+  font-family: 'Syne', sans-serif;
+  font-weight: 800;
+  font-size: 2.2rem;
+  letter-spacing: -0.03em;
+  color: var(--accent);
+  margin-bottom: 8px;
+}
+.confidence-bar-wrap { margin-bottom: 20px; }
+.confidence-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--muted);
+  font-family: 'Space Mono', monospace;
+  margin-bottom: 6px;
+}
+.confidence-bar {
+  height: 6px;
+  background: var(--border);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.confidence-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), var(--accent2));
+  border-radius: 3px;
+  transition: width 1s cubic-bezier(0.4, 0, 0.2, 1);
+  width: 0%;
+}
+/* Top 5 */
+.top5-list { display: flex; flex-direction: column; gap: 8px; }
+.top5-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.top5-rank {
+  font-family: 'Space Mono', monospace;
+  font-size: 10px;
+  color: var(--muted);
+  width: 20px;
+}
+.top5-word { flex: 1; font-weight: 500; }
+.top5-bar {
+  height: 4px;
+  width: 80px;
+  background: var(--border);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.top5-fill {
+  height: 100%;
+  background: var(--accent2);
+  border-radius: 2px;
+  transition: width 1s cubic-bezier(0.4, 0, 0.2, 1);
+  width: 0%;
+}
+.top5-conf {
+  font-family: 'Space Mono', monospace;
+  font-size: 10px;
+  color: var(--muted);
+  width: 38px;
+  text-align: right;
+}
+/* Emotion display */
+.emotion-big {
+  font-size: 3rem;
+  margin-bottom: 8px;
+  line-height: 1;
+}
+.emotion-name {
+  font-family: 'Syne', sans-serif;
+  font-weight: 700;
+  font-size: 1.3rem;
+  text-transform: capitalize;
+  margin-bottom: 20px;
+}
+.emotion-dist { display: flex; flex-direction: column; gap: 8px; }
+.emotion-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+.emotion-icon { font-size: 14px; width: 20px; text-align: center; }
+.emotion-lbl { flex: 1; color: var(--muted); text-transform: capitalize; }
+.emotion-bar-wrap {
+  width: 80px; height: 4px;
+  background: var(--border);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.emotion-bar-fill {
+  height: 100%;
+  background: var(--amber);
+  border-radius: 2px;
+  transition: width 1s cubic-bezier(0.4, 0, 0.2, 1);
+  width: 0%;
+}
+.emotion-count {
+  font-family: 'Space Mono', monospace;
+  font-size: 10px;
+  color: var(--muted);
+  width: 20px;
+  text-align: right;
+}
+
+/* ── ERROR STATE ───────────────────────────────────────────────── */
+.error-banner {
+  display: none;
+  padding: 16px 20px;
+  background: rgba(255,107,107,0.08);
+  border: 1px solid rgba(255,107,107,0.3);
+  border-radius: 10px;
+  color: var(--accent3);
+  font-size: 13px;
+  margin-top: 12px;
+  display: none;
+  align-items: center;
+  gap: 10px;
+}
+
+/* ── TRY AGAIN ─────────────────────────────────────────────────── */
+.btn-again {
+  display: none;
+  width: 100%;
+  padding: 13px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  font-family: 'DM Sans', sans-serif;
+  font-size: 14px;
+  cursor: pointer;
+  transition: all 0.2s;
+  margin: 24px 48px 40px;
+  max-width: calc(100% - 96px);
+}
+.btn-again:hover { border-color: var(--accent); color: var(--accent); }
+
+/* ── HOW IT WORKS ──────────────────────────────────────────────── */
+.how-section { padding: 60px 0; }
+.section-title {
+  font-family: 'Syne', sans-serif;
+  font-weight: 700;
+  font-size: 1.6rem;
+  letter-spacing: -0.02em;
+  margin-bottom: 8px;
+}
+.section-sub { color: var(--muted); margin-bottom: 36px; }
+.steps-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px;
+}
+.how-step {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 24px 20px;
+  position: relative;
+  transition: transform 0.3s, border-color 0.3s;
+}
+.how-step:hover { transform: translateY(-4px); border-color: var(--accent); }
+.step-num {
+  font-family: 'Space Mono', monospace;
+  font-size: 10px;
+  color: var(--accent);
+  margin-bottom: 16px;
+  letter-spacing: 0.1em;
+}
+.step-emoji { font-size: 2rem; margin-bottom: 12px; display: block; }
+.step-name { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 0.95rem; margin-bottom: 6px; }
+.step-desc2 { font-size: 12px; color: var(--muted); line-height: 1.5; }
+
+/* ── FOOTER ────────────────────────────────────────────────────── */
+footer {
+  border-top: 1px solid var(--border);
+  padding: 32px 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-family: 'Space Mono', monospace;
+}
+.footer-inner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+.footer-model { display: flex; gap: 16px; }
+.model-tag {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 10px;
+}
+</style>
+</head>
+<body>
+
+<!-- BACKGROUND BLOBS -->
+<div class="blob blob-1"></div>
+<div class="blob blob-2"></div>
+<div class="blob blob-3"></div>
+
+<!-- NAV -->
+<nav>
+  <div class="nav-inner">
+    <div class="logo">E-<span>Sign</span>Speak</div>
+    <div class="status-dot" id="serverStatus">Connecting...</div>
+    <div class="nav-badge">ISL · FER · TTS</div>
+  </div>
+</nav>
+
+<!-- HERO -->
+<div class="container">
+  <div class="hero">
+    <div class="hero-tag">Emotion-Integrated Sign Language AI</div>
+    <h1>Understand Sign Language<br/><span class="hl">Hear It. Feel It.</span></h1>
+    <p class="hero-sub">Upload an ISL signing video — E-SignSpeak recognizes the gesture, detects the signer's emotion, converts it to natural English, and speaks it aloud.</p>
+    <div class="stats">
+      <div class="stat-pill"><span class="num">90.86%</span> ISL Accuracy</div>
+      <div class="stat-pill p2"><span class="num">262</span> ISL Classes</div>
+      <div class="stat-pill p3"><span class="num">7</span> Emotions</div>
+      <div class="stat-pill"><span class="num">Real-Time</span> TTS Output</div>
+    </div>
+  </div>
+
+  <!-- MAIN CARD -->
+  <div class="main-card">
+
+    <!-- UPLOAD ZONE -->
+    <div class="upload-zone">
+      <div class="drop-area" id="dropArea">
+        <div class="drop-icon">
+          <svg viewBox="0 0 72 72" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="36" cy="36" r="35" fill="rgba(0,212,170,0.08)" stroke="rgba(0,212,170,0.3)" stroke-width="1"/>
+            <path d="M36 20v22M28 28l8-8 8 8" stroke="#00d4aa" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M22 48h28" stroke="#00d4aa" stroke-width="2" stroke-linecap="round" opacity="0.5"/>
+            <path d="M20 54h32" stroke="#00d4aa" stroke-width="2" stroke-linecap="round" opacity="0.25"/>
+          </svg>
+        </div>
+        <div class="drop-title">Drop your ISL video here</div>
+        <div class="drop-sub">or <span onclick="document.getElementById('fileInput').click()">browse to upload</span></div>
+        <div class="file-types">
+          <span class="file-tag">MP4</span>
+          <span class="file-tag">MOV</span>
+          <span class="file-tag">AVI</span>
+          <span class="file-tag">WEBM</span>
+          <span class="file-tag">Max 100MB</span>
+        </div>
+        <input type="file" id="fileInput" accept="video/mp4,video/mov,video/avi,video/webm,.mp4,.mov,.avi,.webm"/>
+      </div>
+    </div>
+
+    <!-- VIDEO PREVIEW -->
+    <div id="previewSection">
+      <div class="preview-header">
+        <div class="preview-label">Video Preview</div>
+        <button class="btn-clear" onclick="clearFile()">✕ Remove</button>
+      </div>
+      <video id="videoPreview" controls></video>
+    </div>
+
+    <!-- SUBMIT -->
+    <div class="submit-area">
+      <div class="file-info" id="fileInfo">
+        <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.069A1 1 0 0121 8.882v6.236a1 1 0 01-1.447.894L15 14M3 8a2 2 0 012-2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V8z"/>
+        </svg>
+        <span class="file-name" id="fileName">—</span>
+        <span class="file-size" id="fileSize">—</span>
+      </div>
+      <div class="error-banner" id="errorBanner">
+        <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path stroke-linecap="round" d="M12 8v4m0 4h.01"/></svg>
+        <span id="errorText">An error occurred.</span>
+      </div>
+      <button class="btn-submit" id="submitBtn" disabled onclick="submitVideo()">
+        <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+        </svg>
+        Translate Sign Language
+        <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3"/>
+        </svg>
+      </button>
+    </div>
+
+    <!-- PROGRESS -->
+    <div id="progressSection">
+      <div class="progress-steps">
+        <div class="step" id="step1">
+          <div class="step-icon">⬆</div>
+          <div>
+            <div class="step-text">Uploading Video</div>
+            <div class="step-desc">Sending your file to the server</div>
+          </div>
+        </div>
+        <div class="step" id="step2">
+          <div class="step-icon">🦴</div>
+          <div>
+            <div class="step-text">Extracting Keypoints</div>
+            <div class="step-desc">MediaPipe Holistic — 468 face landmarks per frame</div>
+          </div>
+        </div>
+        <div class="step" id="step3">
+          <div class="step-icon">🤟</div>
+          <div>
+            <div class="step-text">ISL Recognition</div>
+            <div class="step-desc">BiLSTM model — classifying over 262 ISL classes</div>
+          </div>
+        </div>
+        <div class="step" id="step4">
+          <div class="step-icon">😊</div>
+          <div>
+            <div class="step-text">Emotion Detection</div>
+            <div class="step-desc">MobileNetV2 FER — 7 affective state categories</div>
+          </div>
+        </div>
+        <div class="step" id="step5">
+          <div class="step-icon">✍</div>
+          <div>
+            <div class="step-text">Generating Sentence</div>
+            <div class="step-desc">T5 language model — natural English output</div>
+          </div>
+        </div>
+        <div class="step" id="step6">
+          <div class="step-icon">🔊</div>
+          <div>
+            <div class="step-text">Text-to-Speech</div>
+            <div class="step-desc">Converting sentence to audio</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RESULTS -->
+    <div id="resultsSection">
+      <!-- Sentence + TTS -->
+      <div class="sentence-block">
+        <div class="sentence-label">Translated Output</div>
+        <div class="sentence-text" id="sentenceText"></div>
+        <div class="tts-player">
+          <button class="btn-play" id="playBtn" onclick="playAudio()" disabled>
+            <svg width="20" height="20" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M8 5v14l11-7z"/>
+            </svg>
+          </button>
+          <div class="audio-info">
+            <div class="audio-title">Listen to Translation</div>
+            <div class="audio-sub" id="audioStatus">Generating audio...</div>
+          </div>
+          <div class="waveform" id="waveform">
+            <div class="wave-bar" style="height:12px"></div>
+            <div class="wave-bar" style="height:20px"></div>
+            <div class="wave-bar" style="height:16px"></div>
+            <div class="wave-bar" style="height:28px"></div>
+            <div class="wave-bar" style="height:10px"></div>
+            <div class="wave-bar" style="height:24px"></div>
+            <div class="wave-bar" style="height:18px"></div>
+            <div class="wave-bar" style="height:8px"></div>
+            <div class="wave-bar" style="height:22px"></div>
+            <div class="wave-bar" style="height:14px"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ISL + Emotion details -->
+      <div class="details-grid">
+        <!-- ISL Panel -->
+        <div class="detail-panel">
+          <div class="panel-label">ISL Recognition</div>
+          <div class="isl-word" id="islWord">—</div>
+          <div class="confidence-bar-wrap">
+            <div class="confidence-label">
+              <span>Confidence</span>
+              <span id="confVal">0%</span>
+            </div>
+            <div class="confidence-bar"><div class="confidence-fill" id="confFill"></div></div>
+          </div>
+          <div class="panel-label" style="margin-top:20px">Top 5 Predictions</div>
+          <div class="top5-list" id="top5List"></div>
+        </div>
+
+        <!-- Emotion Panel -->
+        <div class="detail-panel">
+          <div class="panel-label">Emotion Detected</div>
+          <div class="emotion-big" id="emotionEmoji">😐</div>
+          <div class="emotion-name" id="emotionName">—</div>
+          <div class="panel-label">Distribution</div>
+          <div class="emotion-dist" id="emotionDist"></div>
+        </div>
+      </div>
+
+      <button class="btn-again" id="btnAgain" onclick="resetAll()">↩ Translate Another Video</button>
+    </div>
+  </div>
+
+  <!-- HOW IT WORKS -->
+  <div class="how-section">
+    <div class="section-title">How It Works</div>
+    <p class="section-sub">Six steps from raw video to spoken translation.</p>
+    <div class="steps-row">
+      <div class="how-step">
+        <div class="step-num">01</div>
+        <span class="step-emoji">📹</span>
+        <div class="step-name">Upload Video</div>
+        <p class="step-desc2">Upload any ISL signing video in MP4, MOV, AVI, or WebM format.</p>
+      </div>
+      <div class="how-step">
+        <div class="step-num">02</div>
+        <span class="step-emoji">🦴</span>
+        <div class="step-name">Keypoint Extraction</div>
+        <p class="step-desc2">MediaPipe Holistic extracts 468 face landmarks per frame in real time.</p>
+      </div>
+      <div class="how-step">
+        <div class="step-num">03</div>
+        <span class="step-emoji">🤟</span>
+        <div class="step-name">ISL Recognition</div>
+        <p class="step-desc2">Stacked BiLSTM model classifies the gesture across 262 ISL vocabulary classes.</p>
+      </div>
+      <div class="how-step">
+        <div class="step-num">04</div>
+        <span class="step-emoji">😊</span>
+        <div class="step-name">Emotion Detection</div>
+        <p class="step-desc2">MobileNetV2 detects the signer's facial emotion across 7 affective categories.</p>
+      </div>
+      <div class="how-step">
+        <div class="step-num">05</div>
+        <span class="step-emoji">✍️</span>
+        <div class="step-name">Sentence Generation</div>
+        <p class="step-desc2">T5 language model converts recognized signs + emotion into natural English.</p>
+      </div>
+      <div class="how-step">
+        <div class="step-num">06</div>
+        <span class="step-emoji">🔊</span>
+        <div class="step-name">Text-to-Speech</div>
+        <p class="step-desc2">Neural TTS engine speaks the translated sentence aloud for the hearing user.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- FOOTER -->
+<footer>
+  <div class="footer-inner">
+    <span>E-SignSpeak — B.Tech Final Year Project, ALIET Vijayawada, 2025–26</span>
+    <div class="footer-model">
+      <span class="model-tag">BiLSTM · 262 ISL</span>
+      <span class="model-tag">MobileNetV2 · FER</span>
+      <span class="model-tag">T5 · TTS</span>
+    </div>
+  </div>
+</footer>
+
+<audio id="audioPlayer" style="display:none"></audio>
+
+<script>
+// ── CONFIG ────────────────────────────────────────────────────────
+const API_BASE = 'http://localhost:5000';
+
+// ── STATE ─────────────────────────────────────────────────────────
+let selectedFile = null;
+let audioUrl = null;
+
+// ── EMOTION MAP ───────────────────────────────────────────────────
+const EMOTION_EMOJI = {
+  angry: '😠', disgust: '🤢', fear: '😨',
+  happy: '😊', neutral: '😐', sad: '😢', surprise: '😲'
+};
+const EMOTION_COLOR = {
+  angry: '#ff6b6b', disgust: '#a8e6cf', fear: '#ffd93d',
+  happy: '#00d4aa', neutral: '#6b7a8f', sad: '#74b9ff', surprise: '#fd79a8'
+};
+
+// ── SERVER STATUS CHECK ───────────────────────────────────────────
+async function checkServer() {
+  const el = document.getElementById('serverStatus');
+  try {
+    const res = await fetch(`${API_BASE}/health`, { signal: AbortSignal.timeout(3000) });
+    if (res.ok) {
+      const data = await res.json();
+      el.textContent = 'Server Online';
+      el.className = 'status-dot online';
+      console.log('Server status:', data);
+    } else {
+      throw new Error('Server responded with error');
+    }
+  } catch {
+    el.textContent = 'Server Offline';
+    el.className = 'status-dot offline';
+  }
+}
+checkServer();
+setInterval(checkServer, 30000);
+
+// ── DRAG AND DROP ─────────────────────────────────────────────────
+const dropArea = document.getElementById('dropArea');
+const fileInput = document.getElementById('fileInput');
+
+dropArea.addEventListener('dragover', e => { e.preventDefault(); dropArea.classList.add('drag-over'); });
+dropArea.addEventListener('dragleave', () => dropArea.classList.remove('drag-over'));
+dropArea.addEventListener('drop', e => {
+  e.preventDefault();
+  dropArea.classList.remove('drag-over');
+  const files = e.dataTransfer.files;
+  if (files.length > 0) handleFile(files[0]);
+});
+dropArea.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', e => {
+  if (e.target.files.length > 0) handleFile(e.target.files[0]);
+});
+
+function handleFile(file) {
+  const allowed = ['video/mp4', 'video/quicktime', 'video/x-msvideo', 'video/webm'];
+  const allowedExt = ['mp4', 'mov', 'avi', 'webm'];
+  const ext = file.name.split('.').pop().toLowerCase();
+  if (!allowedExt.includes(ext)) {
+    showError('Please upload a video file (MP4, MOV, AVI, WEBM).');
+    return;
+  }
+  if (file.size > 100 * 1024 * 1024) {
+    showError('File too large. Maximum size is 100MB.');
+    return;
+  }
+  selectedFile = file;
+  hideError();
+
+  // Show file info
+  document.getElementById('fileName').textContent = file.name;
+  document.getElementById('fileSize').textContent = formatSize(file.size);
+  document.getElementById('fileInfo').style.display = 'flex';
+
+  // Show video preview
+  const preview = document.getElementById('videoPreview');
+  preview.src = URL.createObjectURL(file);
+  document.getElementById('previewSection').style.display = 'block';
+
+  // Enable submit
+  document.getElementById('submitBtn').disabled = false;
+
+  // Hide results
+  document.getElementById('resultsSection').style.display = 'none';
+  document.getElementById('progressSection').style.display = 'none';
+  document.getElementById('btnAgain').style.display = 'none';
+}
+
+function clearFile() {
+  selectedFile = null;
+  fileInput.value = '';
+  document.getElementById('previewSection').style.display = 'none';
+  document.getElementById('fileInfo').style.display = 'none';
+  document.getElementById('submitBtn').disabled = true;
+  document.getElementById('resultsSection').style.display = 'none';
+  document.getElementById('progressSection').style.display = 'none';
+  document.getElementById('btnAgain').style.display = 'none';
+  hideError();
+}
+
+// ── PROGRESS STEPS ────────────────────────────────────────────────
+function setStep(n, status) {
+  const el = document.getElementById(`step${n}`);
+  el.className = 'step ' + status;
+  const icons = ['⬆','⠋','🤟','😊','✍','🔊'];
+  const doneIcon = '✓';
+  const activeIcon = '⠋';
+  const el2 = el.querySelector('.step-icon');
+  if (status === 'done')   el2.textContent = doneIcon;
+  if (status === 'active') el2.textContent = activeIcon;
+  if (status === 'error')  el2.textContent = '✕';
+}
+function resetSteps() {
+  for (let i = 1; i <= 6; i++) {
+    const el = document.getElementById(`step${i}`);
+    el.className = 'step';
+    const icons = ['⬆','🦴','🤟','😊','✍','🔊'];
+    el.querySelector('.step-icon').textContent = icons[i-1];
+  }
+}
+
+// ── SUBMIT ────────────────────────────────────────────────────────
+async function submitVideo() {
+  if (!selectedFile) return;
+  hideError();
+
+  // UI: show progress
+  document.getElementById('submitBtn').disabled = true;
+  document.getElementById('progressSection').style.display = 'block';
+  document.getElementById('resultsSection').style.display = 'none';
+  document.getElementById('btnAgain').style.display = 'none';
+  resetSteps();
+
+  // Scroll to progress
+  document.getElementById('progressSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  setStep(1, 'active');
+
+  const formData = new FormData();
+  formData.append('video', selectedFile);
+
+  try {
+    setStep(1, 'done'); setStep(2, 'active');
+    await sleep(400);
+    setStep(2, 'done'); setStep(3, 'active');
+    await sleep(400);
+
+    const res = await fetch(`${API_BASE}/predict`, {
+      method: 'POST',
+      body: formData
+    });
+
+    setStep(3, 'done'); setStep(4, 'active');
+    await sleep(400);
+    setStep(4, 'done'); setStep(5, 'active');
+    await sleep(400);
+    setStep(5, 'done'); setStep(6, 'active');
+    await sleep(400);
+
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.error || 'Server error');
+    }
+
+    const data = await res.json();
+    setStep(6, 'done');
+    await sleep(600);
+
+    showResults(data);
+  } catch (err) {
+    for (let i = 1; i <= 6; i++) {
+      const el = document.getElementById(`step${i}`);
+      if (el.classList.contains('active')) { setStep(i, 'error'); break; }
+    }
+    showError(err.message);
+    document.getElementById('submitBtn').disabled = false;
+  }
+}
+
+// ── SHOW RESULTS ──────────────────────────────────────────────────
+function showResults(data) {
+  document.getElementById('progressSection').style.display = 'none';
+  document.getElementById('resultsSection').style.display = 'block';
+  document.getElementById('btnAgain').style.display = 'block';
+
+  // ── Sentence (typewriter effect) ──────────────────────────────
+  const sentence = data.generated_sentence || `${data.isl_prediction}.`;
+  typewrite(document.getElementById('sentenceText'), sentence);
+
+  // ── Audio ──────────────────────────────────────────────────────
+  if (data.audio_url) {
+    audioUrl = API_BASE + data.audio_url;
+    document.getElementById('playBtn').disabled = false;
+    document.getElementById('audioStatus').textContent = 'Click play to hear translation';
+  } else {
+    document.getElementById('audioStatus').textContent = 'Audio unavailable — text shown above';
+    document.getElementById('playBtn').disabled = true;
+  }
+
+  // ── ISL word ──────────────────────────────────────────────────
+  const islWord = (data.isl_prediction || 'unknown').toUpperCase();
+  document.getElementById('islWord').textContent = islWord;
+  const conf = data.isl_confidence || 0;
+  document.getElementById('confVal').textContent = conf + '%';
+  setTimeout(() => {
+    document.getElementById('confFill').style.width = conf + '%';
+  }, 300);
+
+  // ── Top 5 ─────────────────────────────────────────────────────
+  const top5 = data.top5_predictions || [];
+  const maxConf = top5[0]?.confidence || 1;
+  const list = document.getElementById('top5List');
+  list.innerHTML = top5.map((item, i) => `
+    <div class="top5-item">
+      <span class="top5-rank">${String(i+1).padStart(2,'0')}</span>
+      <span class="top5-word">${item.label}</span>
+      <div class="top5-bar"><div class="top5-fill" style="width:0%" data-w="${(item.confidence/maxConf*100).toFixed(0)}%"></div></div>
+      <span class="top5-conf">${item.confidence}%</span>
+    </div>`).join('');
+  setTimeout(() => {
+    list.querySelectorAll('.top5-fill').forEach(el => el.style.width = el.dataset.w);
+  }, 400);
+
+  // ── Emotion ───────────────────────────────────────────────────
+  const emo = data.emotion || 'neutral';
+  document.getElementById('emotionEmoji').textContent = EMOTION_EMOJI[emo] || '😐';
+  document.getElementById('emotionName').textContent = emo.charAt(0).toUpperCase() + emo.slice(1);
+
+  const dist = data.emotion_distribution || {};
+  const totalFrames = Object.values(dist).reduce((a, b) => a + b, 0) || 1;
+  const distEl = document.getElementById('emotionDist');
+  distEl.innerHTML = Object.entries(dist).sort((a,b)=>b[1]-a[1]).map(([e, cnt]) => `
+    <div class="emotion-row">
+      <span class="emotion-icon">${EMOTION_EMOJI[e]||'😐'}</span>
+      <span class="emotion-lbl">${e}</span>
+      <div class="emotion-bar-wrap"><div class="emotion-bar-fill" style="width:0%" data-w="${(cnt/totalFrames*100).toFixed(0)}%" data-c="${EMOTION_COLOR[e]||'#888'}"></div></div>
+      <span class="emotion-count">${cnt}</span>
+    </div>`).join('');
+  setTimeout(() => {
+    distEl.querySelectorAll('.emotion-bar-fill').forEach(el => {
+      el.style.width = el.dataset.w;
+      el.style.background = el.dataset.c;
+    });
+  }, 400);
+
+  // Scroll to results
+  document.getElementById('resultsSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// ── AUDIO PLAYER ──────────────────────────────────────────────────
+function playAudio() {
+  if (!audioUrl) return;
+  const audio = document.getElementById('audioPlayer');
+  const waveform = document.getElementById('waveform');
+  const playBtn = document.getElementById('playBtn');
+
+  if (!audio.paused) {
+    audio.pause();
+    waveform.classList.remove('playing');
+    playBtn.innerHTML = '<svg width="20" height="20" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
+    return;
+  }
+
+  audio.src = audioUrl;
+  audio.play();
+  waveform.classList.add('playing');
+  playBtn.innerHTML = '<svg width="20" height="20" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>';
+
+  audio.onended = () => {
+    waveform.classList.remove('playing');
+    playBtn.innerHTML = '<svg width="20" height="20" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
+  };
+}
+
+// ── TYPEWRITER ────────────────────────────────────────────────────
+function typewrite(el, text, speed = 35) {
+  el.innerHTML = '<span class="cursor"></span>';
+  let i = 0;
+  const cursor = el.querySelector('.cursor');
+  const iv = setInterval(() => {
+    if (i < text.length) {
+      cursor.insertAdjacentText('beforebegin', text[i++]);
+    } else {
+      clearInterval(iv);
+      setTimeout(() => cursor.remove(), 1500);
+    }
+  }, speed);
+}
+
+// ── RESET ─────────────────────────────────────────────────────────
+function resetAll() {
+  clearFile();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// ── UTILS ─────────────────────────────────────────────────────────
+function formatSize(bytes) {
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(0) + ' KB';
+  return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+}
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+function showError(msg) {
+  const el = document.getElementById('errorBanner');
+  document.getElementById('errorText').textContent = msg;
+  el.style.display = 'flex';
+}
+function hideError() {
+  document.getElementById('errorBanner').style.display = 'none';
+}
+</script>
+</body>
+</html>
